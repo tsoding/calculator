@@ -1,8 +1,14 @@
 public class Main : Gtk.Application {
+    enum State {
+        ARG1,
+        ARG2,
+        RESULT,
+    }
+
     const int MAX_DIGITS = 8;
-    int reg_a = 0;
-    int reg_b = 0;
-    int reg_c = 0;
+    State state = ARG1;
+    int arg1 = 0;
+    int arg2 = 0;
     Operation? operation = null;
     Gtk.Label display_label = null;
 
@@ -43,9 +49,27 @@ public class Main : Gtk.Application {
         assert(0 <= digit && digit < 10);
         var button = make_big_button(digit.to_string());
         button.clicked.connect(() => {
-            if (count_digits(reg_a) < MAX_DIGITS) {
-                reg_a = reg_a*10 + digit;
-                display_label.set_markup(big_markup(reg_a.to_string()));
+            switch (state) {
+                case ARG1:
+                    if (count_digits(arg1) < MAX_DIGITS) {
+                        arg1 = arg1*10 + digit;
+                        display_label.set_markup(big_markup(arg1.to_string()));
+                    }
+                    break;
+                case ARG2:
+                    if (count_digits(arg2) < MAX_DIGITS) {
+                        arg2 = arg2*10 + digit;
+                        display_label.set_markup(big_markup(arg2.to_string()));
+                    }
+                    break;
+                case RESULT:
+                    arg1 = 0;
+                    state = ARG1;
+                    if (count_digits(arg1) < MAX_DIGITS) {
+                        arg1 = arg1*10 + digit;
+                        display_label.set_markup(big_markup(arg1.to_string()));
+                    }
+                    break;
             }
         });
         return button;
@@ -54,9 +78,9 @@ public class Main : Gtk.Application {
     Gtk.Button make_reset_button() {
         var button = make_big_button("C");
         button.clicked.connect(() => {
-            reg_a = 0;
-            reg_b = 0;
-            reg_c = 0;
+            arg1 = 0;
+            arg2 = 0;
+            state = ARG1;
             operation = null;
             display_label.set_markup(big_markup("0"));
         });
@@ -66,10 +90,17 @@ public class Main : Gtk.Application {
     Gtk.Button make_op_button(string text, Operation op) {
         var button = make_big_button(text);
         button.clicked.connect(() => {
-            operation = op;
-            reg_c = reg_b;
-            reg_b = reg_a;
-            reg_a = 0;
+            switch (state) {
+                case ARG1:
+                    arg2 = 0;
+                    state = ARG2;
+                    operation = op;
+                    break;
+                case RESULT:
+                case ARG2:
+                    operation = op;
+                    break;
+            }
         });
         return button;
     }
@@ -77,19 +108,21 @@ public class Main : Gtk.Application {
     Gtk.Button make_equals_button() {
         var button = make_big_button("=");
         button.clicked.connect(() => {
-            if (operation != null) {
-                reg_c = reg_b;
-                reg_b = reg_a;
-                reg_a = 0;
-
-                switch (operation) {
-                    case ADD: reg_c += reg_b; break;
-                    case SUB: reg_c -= reg_b; break;
-                    case MUL: reg_c *= reg_b; break;
-                    case DIV: reg_c /= reg_b; break;
-                }
-
-                display_label.set_markup(big_markup(reg_c.to_string()));
+            switch (state) {
+                case ARG1:
+                    /* nothing */
+                    break;
+                case ARG2:
+                case RESULT:
+                    switch (operation) {
+                        case ADD: arg1 = (arg1 + arg2)%100000000; break;
+                        case SUB: arg1 = (arg1 - arg2)%100000000; break;
+                        case MUL: arg1 = (arg1 * arg2)%100000000; break;
+                        case DIV: arg1 = (arg1 / arg2)%100000000; break;
+                    }
+                    display_label.set_markup(big_markup(arg1.to_string()));
+                    state = RESULT;
+                    break;
             }
         });
         return button;
